@@ -1,0 +1,13 @@
+id,name,model_id,group_id/id,operation,domain
+access_forecast_user,forecast user,elaf.cashflow.forecast,elaf_cashflow_lite.group_cashflow_user,cru,
+access_forecast_manager,forecast manager,elaf.cashflow.forecast,elaf_cashflow_lite.group_cashflow_manager,crud,
+rule_forecast_company,Cash flow forecast: multi-company,elaf.cashflow.forecast,,crud,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
+access_forecast_line_user,forecast line user,elaf.cashflow.forecast.line,elaf_cashflow_lite.group_cashflow_user,r,
+rule_forecast_line_company,Cash flow forecast bucket: multi-company,elaf.cashflow.forecast.line,,crud,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
+access_forecast_day_user,forecast day user,elaf.cashflow.forecast.day,elaf_cashflow_lite.group_cashflow_user,r,
+rule_forecast_day_company,Cash flow forecast day: multi-company,elaf.cashflow.forecast.day,,crud,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
+access_forecast_flow_user,forecast flow user,elaf.cashflow.forecast.flow,elaf_cashflow_lite.group_cashflow_user,r,
+rule_forecast_flow_company,Cash flow forecast flow: multi-company,elaf.cashflow.forecast.flow,,crud,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
+access_usage_user,usage user,elaf.cashflow.usage,elaf_cashflow_lite.group_cashflow_user,r,
+access_usage_log_user,usage log user,elaf.cashflow.usage.log,elaf_cashflow_lite.group_cashflow_user,r,
+access_settings_wizard_manager,settings wizard manager,elaf.cashflow.settings,elaf_cashflow_lite.group_cashflow_manager,cru,

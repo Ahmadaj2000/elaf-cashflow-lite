@@ -1,0 +1,396 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="elaf_cashflow_lite.Dashboard">
+        <div class="o_elaf_cf_dashboard o_action">
+            <div class="o_elaf_cf_header">
+                <div>
+                    <h1>
+                        Cash Flow
+                        <span t-if="this.data and this.data.usage.is_pro" class="o_elaf_cf_pill ok o_elaf_cf_edition">Pro edition</span>
+                        <span t-elif="this.data" class="o_elaf_cf_pill o_elaf_cf_edition">Lite Edition</span>
+                    </h1>
+                    <p class="o_elaf_cf_subtitle">
+                        Know your cash position before tomorrow arrives.
+                        <t t-if="this.data"> · <t t-out="this.data.company.name"/> · <t t-out="this.data.currency.name"/></t>
+                    </p>
+                </div>
+                <div class="o_elaf_cf_filters" t-if="this.data">
+                    <t t-foreach="this.filterComponents" t-as="entry" t-key="entry[0]">
+                        <t t-component="entry[1]" dashboard="this" data="this.data" filters="this.state.filters"/>
+                    </t>
+                    <select t-if="this.data.mode !== 'live' and this.data.saved_forecasts.length" class="form-select o_elaf_cf_select"
+                            t-on-change="this.onSelectForecast" aria-label="Saved forecast">
+                        <t t-foreach="this.data.saved_forecasts" t-as="sf" t-key="sf.id">
+                            <option t-att-value="sf.id" t-att-selected="this.data.forecast_id === sf.id" t-out="sf.name"/>
+                        </t>
+                    </select>
+                    <button class="btn btn-primary" t-on-click="this.generate" t-att-disabled="this.state.busy"
+                            t-att-title="this.usage.can_generate ? '' : 'Lite allowance used: opens the Lite vs Pro page'">
+                        <i class="oi me-1" data-icon="play_arrow"/>
+                        <t t-if="this.usage.can_generate">Generate forecast</t>
+                        <t t-else="">Generate forecast (limit reached)</t>
+                    </button>
+                    <button class="btn btn-secondary" t-on-click="() => this.load()" title="Refresh">
+                        <i class="oi" data-icon="refresh"/>
+                    </button>
+                    <button t-if="this.data.is_manager" class="btn btn-secondary" t-on-click="this.openSettings" title="Settings">
+                        <i class="oi oi-filled" data-icon="settings"/>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loading / error -->
+            <div t-if="this.state.loading" class="o_elaf_cf_state">
+                <i class="oi oi-spin oi-2x mb-2" data-icon="autorenew"/>
+                <div class="o_elaf_cf_state_title">Loading cash position…</div>
+            </div>
+            <div t-elif="this.state.error" class="o_elaf_cf_state error">
+                <div class="o_elaf_cf_state_title">Could not load the dashboard</div>
+                <div t-out="this.state.error"/>
+                <button class="btn btn-secondary mt-3" t-on-click="() => this.load()">Retry</button>
+            </div>
+            <t t-elif="this.data">
+                <!-- Usage / edition banners (Lite only) -->
+                <div t-if="this.usage.wrong_company" class="alert alert-warning o_elaf_cf_banner" role="alert">
+                    The Lite edition works with one company: <strong t-out="this.usage.bound_company"/>.
+                    You can view this company's actual cash position; generating forecasts here needs the Pro edition.
+                    <a href="#" t-on-click.prevent="this.openEdition">Lite vs Pro</a>
+                </div>
+                <div t-elif="this.usage.exhausted" class="alert alert-danger o_elaf_cf_banner" role="alert">
+                    Lite forecast allowance used (<t t-out="this.usage.used"/>/<t t-out="this.usage.limit"/>).
+                    Your saved forecasts stay available. The Pro edition removes this limit.
+                    <a href="#" t-on-click.prevent="this.openEdition">See what Pro adds</a>
+                </div>
+                <div t-elif="!this.usage.is_pro and this.usage.caps_enabled and this.usage.percent >= 80" class="alert alert-warning o_elaf_cf_banner" role="alert">
+                    <t t-out="this.usage.remaining"/> Lite forecast calculation(s) left.
+                    <a href="#" t-on-click.prevent="this.openEdition">Lite vs Pro</a>
+                </div>
+
+                <!-- Shortage alert -->
+                <div t-if="this.forecast and this.forecast.shortage" class="o_elaf_cf_alert" role="alert"
+                     t-on-click="() => this.selectBucket(this.shortageBuckets[0].index)">
+                    <i class="oi" data-icon="warning"/>
+                    <div>
+                        <strong>Liquidity shortage forecast</strong>
+                        on <t t-out="this.fmtDate(this.forecast.shortage_date)"/>: the projected balance falls below the
+                        minimum cash threshold (<t t-out="this.fmt(this.forecast.threshold)"/>) by
+                        <strong t-out="this.fmt(this.forecast.shortage_gap)"/>.
+                        Lowest projected balance <t t-out="this.fmt(this.forecast.lowest)"/> on <t t-out="this.fmtDate(this.forecast.lowest_date)"/>
+                        (<t t-out="this.shortageBuckets.length"/> bucket(s) below threshold). Click to see the flows.
+                    </div>
+                </div>
+                <div t-elif="this.forecast" class="o_elaf_cf_alert ok" role="status">
+                    <i class="oi oi-filled" data-icon="check_circle"/>
+                    <div>No liquidity shortage forecast: the projected balance stays above the minimum cash threshold
+                        (<t t-out="this.fmt(this.forecast.threshold)"/>) until <t t-out="this.fmtDate(this.forecast.date_to)"/>.</div>
+                </div>
+
+                <!-- KPIs -->
+                <div class="o_elaf_cf_kpis">
+                    <div class="o_elaf_cf_kpi" t-on-click="this.openCashLines" role="button" tabindex="0">
+                        <div class="o_elaf_cf_kpi_label">Cash position <span class="o_elaf_cf_tag actual">Actual</span></div>
+                        <div class="o_elaf_cf_kpi_value" t-out="this.fmt(this.data.position.cash)"/>
+                        <div class="o_elaf_cf_kpi_hint">Posted bank and cash balances as of <t t-out="this.fmtDate(this.data.today)"/></div>
+                    </div>
+                    <div class="o_elaf_cf_kpi" t-on-click="this.openOutstandingLines" role="button" tabindex="0">
+                        <div class="o_elaf_cf_kpi_label">Outstanding payments <span class="o_elaf_cf_tag actual">Actual</span></div>
+                        <div class="o_elaf_cf_kpi_value" t-out="this.fmt(this.data.position.outstanding_net)"/>
+                        <div class="o_elaf_cf_kpi_hint">
+                            Receipts <t t-out="this.fmt(this.data.position.outstanding_receipts)"/> · payments <t t-out="this.fmt(this.data.position.outstanding_payments)"/>
+                            <t t-if="this.data.position.include_outstanding"> · included in opening</t>
+                            <t t-else=""> · not included in opening</t>
+                        </div>
+                    </div>
+                    <t t-if="this.forecast">
+                        <div t-attf-class="o_elaf_cf_kpi {{ this.forecast.closing &lt; this.forecast.threshold ? 'is-bad' : 'is-ok' }}" t-on-click="this.toggleHow" role="button" tabindex="0">
+                            <div class="o_elaf_cf_kpi_label">Projected in <t t-out="this.forecast.horizon"/> days <span class="o_elaf_cf_tag forecast">Forecast</span></div>
+                            <div class="o_elaf_cf_kpi_value" t-out="this.fmt(this.forecast.closing)"/>
+                            <div class="o_elaf_cf_kpi_hint">On <t t-out="this.fmtDate(this.forecast.date_to)"/> · click for how it is calculated</div>
+                        </div>
+                        <div t-attf-class="o_elaf_cf_kpi {{ this.forecast.shortage ? 'is-bad' : '' }}" role="button" tabindex="0"
+                             t-on-click="this.selectLowest">
+                            <div class="o_elaf_cf_kpi_label">Lowest projected balance <span class="o_elaf_cf_tag forecast">Forecast</span></div>
+                            <div class="o_elaf_cf_kpi_value" t-out="this.fmt(this.forecast.lowest)"/>
+                            <div class="o_elaf_cf_kpi_hint">On <t t-out="this.fmtDate(this.forecast.lowest_date)"/> · threshold <t t-out="this.fmt(this.forecast.threshold)"/></div>
+                        </div>
+                        <div class="o_elaf_cf_kpi" t-on-click="this.openInflowLines" role="button" tabindex="0">
+                            <div class="o_elaf_cf_kpi_label">Expected inflows <span class="o_elaf_cf_tag forecast">Forecast</span></div>
+                            <div class="o_elaf_cf_kpi_value" t-out="this.fmt(this.forecast.total_inflow)"/>
+                            <div class="o_elaf_cf_kpi_hint"><t t-out="this.inflows.length"/> item(s) · overdue <t t-out="this.fmt(this.forecast.overdue_inflow)"/></div>
+                        </div>
+                        <div class="o_elaf_cf_kpi" t-on-click="this.openOutflowLines" role="button" tabindex="0">
+                            <div class="o_elaf_cf_kpi_label">Expected outflows <span class="o_elaf_cf_tag forecast">Forecast</span></div>
+                            <div class="o_elaf_cf_kpi_value" t-out="this.fmt(this.forecast.total_outflow)"/>
+                            <div class="o_elaf_cf_kpi_hint"><t t-out="this.outflows.length"/> item(s) · overdue <t t-out="this.fmt(this.forecast.overdue_outflow)"/></div>
+                        </div>
+                    </t>
+                    <div t-else="" class="o_elaf_cf_kpi" t-on-click="this.openOverdueLines" role="button" tabindex="0">
+                        <div class="o_elaf_cf_kpi_label">Overdue receivables <span class="o_elaf_cf_tag actual">Actual</span></div>
+                        <div class="o_elaf_cf_kpi_value" t-out="this.fmt(this.data.overdue_receivables.amount)"/>
+                        <div class="o_elaf_cf_kpi_hint"><t t-out="this.data.overdue_receivables.count"/> invoice(s) past due</div>
+                    </div>
+                    <div t-if="!this.usage.is_pro" t-attf-class="o_elaf_cf_kpi o_elaf_cf_usage {{ this.usageLevel }}" t-on-click="this.openEdition" role="button" tabindex="0">
+                        <div class="o_elaf_cf_kpi_label">Lite usage</div>
+                        <div class="o_elaf_cf_kpi_value o_elaf_cf_usage_value">
+                            <span dir="ltr"><t t-out="this.usage.used"/> / <t t-out="this.usage.limit"/></span>
+                        </div>
+                        <div class="o_elaf_cf_progress"><div t-att-style="'width:' + this.usage.percent + '%'"/></div>
+                        <div class="o_elaf_cf_kpi_hint">
+                            forecast calculations used · <t t-out="this.usage.remaining"/> left
+                            <t t-if="!this.usage.caps_enabled"> (cap disabled)</t>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Empty forecast state -->
+                <div t-if="!this.forecast" class="o_elaf_cf_card o_elaf_cf_state">
+                    <div class="o_elaf_cf_state_title">No forecast yet</div>
+                    <p>Generate a forecast to project your actual cash with open customer invoices and vendor bills
+                        over the next <t t-out="this.data.allowed_horizons[this.data.allowed_horizons.length - 1]"/> days
+                        and detect liquidity shortages below your minimum cash threshold (<t t-out="this.fmt(this.data.threshold)"/>).</p>
+                    <button class="btn btn-primary" t-on-click="this.generate" t-att-disabled="this.state.busy">
+                        <t t-if="this.usage.can_generate">Generate forecast</t>
+                        <t t-else="">See Lite vs Pro</t>
+                    </button>
+                </div>
+
+                <t t-if="this.forecast">
+                    <div class="o_elaf_cf_meta">
+                        <t t-if="this.forecast.saved">
+                            Saved forecast <a href="#" t-on-click.prevent="this.openSavedForecast" t-out="this.forecast.name"/>,
+                            calculated <t t-out="this.forecast.computed_at"/> (UTC) by <t t-out="this.forecast.computed_by"/>.
+                            Figures are a snapshot of that moment; generate a new forecast for current figures.
+                        </t>
+                        <t t-else="">Live forecast computed now from current open items.</t>
+                        <a href="#" class="ms-2" t-on-click.prevent="this.openForecastList">All saved forecasts</a>
+                    </div>
+
+                    <!-- Chart -->
+                    <div class="o_elaf_cf_card mb-3">
+                        <h2>Actual vs forecast balance
+                            <small class="text-muted">(<t t-if="this.forecast.granularity === 'day'">daily</t><t t-else="">weekly</t> buckets, <t t-out="this.fmtDate(this.forecast.date_from)"/> – <t t-out="this.fmtDate(this.forecast.date_to)"/>)</small>
+                        </h2>
+                        <CashflowChart forecast="this.forecast" threshold="this.forecast.threshold" format.bind="this.fmt" formatShort.bind="this.fmtShort"
+                                       onSelect="(i) => this.selectBucket(i)" selected="this.state.selected ? this.state.selected.bucket : null"/>
+                    </div>
+
+                    <!-- How calculated -->
+                    <div class="o_elaf_cf_card mb-3 o_elaf_cf_how">
+                        <h2 class="o_elaf_cf_toggle" t-on-click="this.toggleHow" role="button">
+                            <i class="oi me-1" t-att-data-icon="this.state.showHow ? 'arrow_drop_down' : 'arrow_right'"/>
+                            How this is calculated
+                            <span t-if="this.forecast.reconciles" class="o_elaf_cf_pill ok ms-2">Reconciles</span>
+                            <span t-else="" class="o_elaf_cf_pill bad ms-2">Does not reconcile</span>
+                        </h2>
+                        <t t-if="this.state.showHow">
+                            <table class="o_elaf_cf_table o_elaf_cf_calc">
+                                <tbody>
+                                    <tr><td>Actual bank and cash balance (posted, <t t-out="this.fmtDate(this.forecast.date_from)"/>)</td><td class="num" t-out="this.fmt(this.forecast.position.cash)"/></tr>
+                                    <tr><td>Outstanding receipts and payments (net)<t t-if="!this.forecast.position.include_outstanding"> – not included</t></td>
+                                        <td class="num" t-out="this.fmt(this.forecast.position.include_outstanding ? this.forecast.position.outstanding_net : 0)"/></tr>
+                                    <tr class="total"><td>= Opening balance</td><td class="num" t-out="this.fmt(this.forecast.opening)"/></tr>
+                                    <tr><td>+ Expected inflows: open customer invoice residuals due by <t t-out="this.fmtDate(this.forecast.date_to)"/> (overdue included in the first bucket: <t t-out="this.fmt(this.forecast.overdue_inflow)"/>)</td>
+                                        <td class="num" t-out="this.fmt(this.forecast.total_inflow)"/></tr>
+                                    <tr><td>− Expected outflows: open vendor bill residuals due by <t t-out="this.fmtDate(this.forecast.date_to)"/> (overdue included: <t t-out="this.fmt(this.forecast.overdue_outflow)"/>)</td>
+                                        <td class="num" t-out="this.fmt(this.forecast.total_outflow)"/></tr>
+                                    <tr class="total"><td>= Projected closing balance (forecast)</td><td class="num" t-out="this.fmt(this.forecast.closing)"/></tr>
+                                    <tr><td>Check: opening + inflows − outflows − closing</td>
+                                        <td class="num" t-out="this.fmt(this.forecast.opening + this.forecast.total_inflow - this.forecast.total_outflow - this.forecast.closing)"/></tr>
+                                    <tr class="muted"><td>Not in this horizon: receivables / payables due later</td>
+                                        <td class="num"><t t-out="this.fmt(this.forecast.beyond.inflow)"/> / <t t-out="this.fmt(this.forecast.beyond.outflow)"/></td></tr>
+                                </tbody>
+                            </table>
+                            <div t-if="this.forecast.reconciliation and this.forecast.reconciliation.applicable" class="o_elaf_cf_table_wrap mb-2">
+                                <table class="o_elaf_cf_table o_elaf_cf_recon">
+                                    <thead><tr><th>Source check (horizon + beyond)</th><th class="num">Forecast</th><th class="num">Independent sum</th><th class="num">Difference</th></tr></thead>
+                                    <tbody>
+                                        <tr t-foreach="this.forecast.reconciliation.checks" t-as="c" t-key="c.source + c.direction">
+                                            <td t-out="c.label"/><td class="num" t-out="this.fmt(c.engine)"/><td class="num" t-out="this.fmt(c.expected)"/>
+                                            <td t-attf-class="num {{ c.ok ? '' : 'text-danger' }}" t-out="this.fmt(c.difference)"/>
+                                        </tr>
+                                        <tr class="total"><td>Total inflows / outflows</td>
+                                            <td class="num"><t t-out="this.fmt(this.forecast.reconciliation.engine_inflow)"/> / <t t-out="this.fmt(this.forecast.reconciliation.engine_outflow)"/></td>
+                                            <td class="num"><t t-out="this.fmt(this.forecast.reconciliation.expected_inflow)"/> / <t t-out="this.fmt(this.forecast.reconciliation.expected_outflow)"/></td>
+                                            <td><span t-if="this.forecast.reconciliation.ok" class="o_elaf_cf_pill ok">Each amount counted once</span>
+                                                <span t-else="" class="o_elaf_cf_pill bad">Check sources</span></td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <ul class="o_elaf_cf_rules">
+                                <li>Amounts are in company currency; foreign-currency residuals are converted at the rate of the forecast date.</li>
+                                <li>Each item is placed on its due date. Items already due are overdue and placed in the first bucket.</li>
+                                <li>A bucket is a shortage when its lowest daily projected balance is below the minimum cash threshold; the gap is threshold − lowest balance.</li>
+                                <li>Only posted documents are used. Drafts and cancelled documents are never cash, receivables or payables; partial payments and credit notes reduce the open residual.</li>
+                            </ul>
+                            <div t-if="this.data.position.journals.length" class="o_elaf_cf_table_wrap">
+                                <table class="o_elaf_cf_table">
+                                    <thead><tr><th>Journal (actual, live)</th><th>Account</th><th class="num">Balance</th></tr></thead>
+                                    <tbody>
+                                        <tr t-foreach="this.data.position.journals" t-as="j" t-key="j.account_id" class="o_elaf_cf_clickable"
+                                            t-on-click="() => this.openAccountLines(j.account_id, j.journal_name)">
+                                            <td t-out="j.journal_name"/><td t-out="j.account_name"/><td class="num" t-out="this.fmt(j.balance)"/>
+                                        </tr>
+                                        <tr t-foreach="this.data.position.outstanding" t-as="o" t-key="'o' + o.account_id" class="o_elaf_cf_clickable" t-on-click="() => this.openAccountLines(o.account_id, o.account_name)">
+                                            <td>Outstanding (<t t-out="o.kind"/>)</td><td t-out="o.account_name"/><td class="num" t-out="this.fmt(o.balance)"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </t>
+                    </div>
+
+                    <!-- Buckets -->
+                    <div class="o_elaf_cf_card mb-3">
+                        <h2>Forecast by <t t-if="this.forecast.granularity === 'day'">day</t><t t-else="">week</t> <span class="o_elaf_cf_tag forecast">Forecast</span></h2>
+                        <div class="o_elaf_cf_table_wrap">
+                            <table class="o_elaf_cf_table">
+                                <thead>
+                                    <tr>
+                                        <th>Period</th>
+                                        <th class="num">Opening</th>
+                                        <th class="num">Inflows</th>
+                                        <th class="num">Outflows</th>
+                                        <th class="num">Net</th>
+                                        <th class="num">Projected closing</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-foreach="this.forecast.buckets" t-as="b" t-key="b.index">
+                                        <tr t-attf-class="{{ b.shortage ? 'is-short' : '' }} {{ this.state.selected and this.state.selected.bucket === b.index ? 'is-selected' : '' }}">
+                                            <td class="o_elaf_cf_link" t-on-click="() => this.selectBucket(b.index)" t-out="this.bucketLabel(b)"/>
+                                            <td class="num" t-out="this.fmt(b.opening)"/>
+                                            <td class="num o_elaf_cf_link" t-on-click="() => this.selectBucket(b.index, 'in')">
+                                                <t t-out="this.fmt(b.inflow)"/>
+                                                <div t-if="b.overdue_inflow" class="o_elaf_cf_sub">incl. overdue <t t-out="this.fmt(b.overdue_inflow)"/></div>
+                                            </td>
+                                            <td class="num o_elaf_cf_link" t-on-click="() => this.selectBucket(b.index, 'out')">
+                                                <t t-out="this.fmt(b.outflow)"/>
+                                                <div t-if="b.overdue_outflow" class="o_elaf_cf_sub">incl. overdue <t t-out="this.fmt(b.overdue_outflow)"/></div>
+                                            </td>
+                                            <td t-attf-class="num {{ b.net &lt; 0 ? 'neg' : '' }}" t-out="this.fmt(b.net)"/>
+                                            <td class="num strong" t-out="this.fmt(b.closing)"/>
+                                            <td>
+                                                <span t-if="b.shortage" class="o_elaf_cf_pill bad">Shortage · gap <t t-out="this.fmt(b.gap)"/></span>
+                                                <span t-else="" class="o_elaf_cf_pill ok">OK</span>
+                                            </td>
+                                        </tr>
+                                        <tr t-if="this.state.selected and this.state.selected.bucket === b.index" class="o_elaf_cf_detail_row">
+                                            <td colspan="7">
+                                                <div class="o_elaf_cf_detail">
+                                                    <div class="o_elaf_cf_detail_head">
+                                                        <strong>
+                                                            <t t-if="this.state.selected.direction === 'in'">Inflows</t>
+                                                            <t t-elif="this.state.selected.direction === 'out'">Outflows</t>
+                                                            <t t-else="">All flows</t>
+                                                            · <t t-out="this.bucketLabel(b)"/>
+                                                        </strong>
+                                                        <div>
+                                                            <button class="btn btn-sm btn-link" t-on-click="() => this.selectBucket(b.index, null)">All</button>
+                                                            <button class="btn btn-sm btn-link" t-on-click="() => this.selectBucket(b.index, 'in')">Inflows</button>
+                                                            <button class="btn btn-sm btn-link" t-on-click="() => this.selectBucket(b.index, 'out')">Outflows</button>
+                                                            <button class="btn btn-sm btn-secondary" t-on-click="() => this.openFlowsLines(this.selectedFlows, this.bucketLabel(b))"
+                                                                    t-if="this.selectedFlows.some((f) => f.aml_id)">Open journal items</button>
+                                                        </div>
+                                                    </div>
+                                                    <div t-if="!this.selectedFlows.length" class="text-muted p-2">No flows in this period.</div>
+                                                    <table t-else="" class="o_elaf_cf_table">
+                                                        <thead><tr><th>Document</th><th>Type</th><th>Partner</th><th>Due date</th><th class="num">Amount</th></tr></thead>
+                                                        <tbody>
+                                                            <tr t-foreach="this.selectedFlows" t-as="f" t-key="f.key" class="o_elaf_cf_clickable" t-on-click="() => this.openDocument(f)">
+                                                                <td><t t-out="f.name"/> <span t-if="f.overdue" class="o_elaf_cf_pill bad">Overdue <t t-out="f.days_overdue"/>d</span>
+                                                                    <div t-if="f.note" class="o_elaf_cf_sub" t-out="f.note"/></td>
+                                                                <td t-out="this.docTypeLabel(f)"/>
+                                                                <td t-out="f.partner_name"/>
+                                                                <td t-out="this.fmtDate(f.orig_date)"/>
+                                                                <td t-attf-class="num {{ f.direction === 'out' ? 'neg' : 'pos' }}">
+                                                                    <t t-if="f.direction === 'out'">−</t><t t-out="this.fmt(f.amount)"/>
+                                                                    <div t-if="f.currency" class="o_elaf_cf_sub"><t t-out="f.amount_currency"/> <t t-out="f.currency"/></div>
+                                                                </td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                    <table t-if="this.forecast.granularity !== 'day' and this.selectedDays.length" class="o_elaf_cf_table mt-2">
+                                                        <thead><tr><th>Daily detail</th><th class="num">Inflows</th><th class="num">Outflows</th><th class="num">Projected closing</th></tr></thead>
+                                                        <tbody>
+                                                            <tr t-foreach="this.selectedDays" t-as="d" t-key="d.date" t-att-class="d.shortage ? 'is-short' : ''">
+                                                                <td t-out="this.fmtDate(d.date)"/><td class="num" t-out="this.fmt(d.inflow)"/>
+                                                                <td class="num" t-out="this.fmt(d.outflow)"/><td class="num" t-out="this.fmt(d.closing)"/>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                                <tfoot>
+                                    <tr class="total">
+                                        <td>Total</td>
+                                        <td class="num" t-out="this.fmt(this.forecast.opening)"/>
+                                        <td class="num" t-out="this.fmt(this.forecast.total_inflow)"/>
+                                        <td class="num" t-out="this.fmt(this.forecast.total_outflow)"/>
+                                        <td class="num" t-out="this.fmt(this.forecast.total_inflow - this.forecast.total_outflow)"/>
+                                        <td class="num strong" t-out="this.fmt(this.forecast.closing)"/>
+                                        <td/>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Inflow / outflow tables -->
+                    <div class="o_elaf_cf_grid mb-3">
+                        <t t-foreach="['in', 'out']" t-as="dir" t-key="dir">
+                            <div class="o_elaf_cf_card">
+                                <h2>
+                                    <t t-if="dir === 'in'">Expected inflows</t><t t-else="">Expected outflows</t>
+                                    <span class="o_elaf_cf_tag forecast">Forecast</span>
+                                </h2>
+                                <t t-set="rows" t-value="this.topFlows(dir)"/>
+                                <div t-if="!rows.length" class="text-muted">
+                                    <t t-if="dir === 'in'">No open customer invoices due in this horizon.</t>
+                                    <t t-else="">No open vendor bills due in this horizon.</t>
+                                </div>
+                                <div t-else="" class="o_elaf_cf_table_wrap o_elaf_cf_scroll">
+                                    <table class="o_elaf_cf_table">
+                                        <thead><tr><th>Document</th><th>Partner</th><th>Due</th><th>Bucket</th><th class="num">Amount</th></tr></thead>
+                                        <tbody>
+                                            <tr t-foreach="rows" t-as="f" t-key="f.key" class="o_elaf_cf_clickable" t-on-click="() => this.openDocument(f)">
+                                                <td><t t-out="f.name"/> <span t-if="f.overdue" class="o_elaf_cf_pill bad">Overdue</span>
+                                                    <div class="o_elaf_cf_sub" t-out="this.docTypeLabel(f)"/></td>
+                                                <td t-out="f.partner_name"/>
+                                                <td t-out="this.fmtDate(f.orig_date)"/>
+                                                <td t-out="this.fmtDate(f.bucket_date)"/>
+                                                <td class="num"><t t-out="this.fmt(f.amount)"/>
+                                                    <div t-if="f.currency" class="o_elaf_cf_sub"><t t-out="f.amount_currency"/> <t t-out="f.currency"/></div></td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </t>
+                    </div>
+                </t>
+
+                <!-- Pro sections -->
+                <t t-foreach="this.sectionComponents" t-as="entry" t-key="entry[0]">
+                    <t t-component="entry[1]" dashboard="this" data="this.data" filters="this.state.filters"/>
+                </t>
+
+                <!-- Locked Pro features (Lite only, dashboard only) -->
+                <div t-if="!this.usage.is_pro" class="o_elaf_cf_card o_elaf_cf_locked mb-3">
+                    <h2>More with the Pro edition</h2>
+                    <div class="o_elaf_cf_locked_list">
+                        <span t-foreach="this.lockedFeatures" t-as="feat" t-key="feat_index" class="o_elaf_cf_locked_item">
+                            <i class="oi me-1" data-icon="lock"/><t t-out="feat"/> <span class="o_elaf_cf_pill">Pro</span>
+                        </span>
+                    </div>
+                    <div class="mt-2">
+                        <a href="#" t-on-click.prevent="this.openEdition">Compare Lite and Pro</a>
+                    </div>
+                </div>
+            </t>
+        </div>
+    </t>
+</templates>
