@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_elaf_cashflow" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.elaf.cashflow</field>
+        <field name="model">res.config.settings</field>
+        <field name="priority" eval="60"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('settings')]" position="inside">
+                <div class="app_settings_block" data-string="Cash Flow" string="Cash Flow" data-key="elaf_cashflow_lite"
+                     groups="elaf_cashflow_lite.group_cashflow_manager">
+                    <field name="currency_id" invisible="1"/>
+                    <h2>Forecast</h2>
+                    <div class="row mt16 o_settings_container" name="elaf_cf_forecast_settings">
+                        <div class="col-12 col-lg-6 o_setting_box" id="elaf_cf_min_cash">
+                            <div class="o_setting_right_pane">
+                                <label for="elaf_cf_min_cash"/>
+                                <span class="fa fa-lg fa-building-o" title="Values set here are company-specific."
+                                      aria-label="Values set here are company-specific."
+                                      groups="base.group_multi_company" role="img"/>
+                                <div class="text-muted">
+                                    Projected balances below this amount are flagged as a liquidity shortage.
+                                </div>
+                                <div class="content-group">
+                                    <div class="mt16">
+                                        <field name="elaf_cf_min_cash"/>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6 o_setting_box" id="elaf_cf_include_outstanding">
+                            <div class="o_setting_left_pane">
+                                <field name="elaf_cf_include_outstanding"/>
+                            </div>
+                            <div class="o_setting_right_pane">
+                                <label for="elaf_cf_include_outstanding"/>
+                                <span class="fa fa-lg fa-building-o" title="Values set here are company-specific."
+                                      aria-label="Values set here are company-specific."
+                                      groups="base.group_multi_company" role="img"/>
+                                <div class="text-muted">
+                                    Add outstanding receipts and subtract outstanding payments in the opening balance.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>
