@@ -3,6 +3,7 @@ import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { _t } from "@web/core/l10n/translation";
+import { sprintf } from "@web/core/utils/strings";
 import { formatMonetary } from "@web/views/fields/formatters";
 
 export class CashflowEdition extends Component {
@@ -36,7 +37,7 @@ export class CashflowEdition extends Component {
             [_t("Minimum cash threshold and shortage detection"), "✓", "✓"],
             [_t("Drill-down to journal items and documents"), "✓", "✓"],
             [_t("Forecast horizon"), _t("7 days, daily buckets"), _t("7, 30, 60 or 90 days (weekly buckets)")],
-            [_t("Forecast calculations"), u.caps_enabled ? _t("%s in total", u.limit) : _t("Unlimited"), _t("Unlimited")],
+            [_t("Forecast calculations"), u.caps_enabled ? sprintf(_t("%s in total"), u.limit) : _t("Unlimited"), _t("Unlimited")],
             [_t("Companies"), _t("One company"), _t("Multi-company, consolidated view")],
             [_t("Sales and purchase pipeline (orders not yet invoiced)"), "—", "✓"],
             [_t("Recurring and manual items (payroll, rent, taxes, loans)"), "—", "✓"],
